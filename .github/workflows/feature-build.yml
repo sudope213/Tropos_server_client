@@ -1,0 +1,49 @@
+name: Feature Build
+
+on:
+  push:
+    branches: ['feature/**']
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout (with mbedTLS submodule)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libcurl4-openssl-dev libssl-dev
+
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install openssl@3 pkg-config
+          echo "PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig:$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+
+      - name: Build mbedTLS
+        run: make -C third_party/mbedtls lib -j"$(getconf _NPROCESSORS_ONLN)"
+
+      - name: Build
+        run: make
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: tropos-feature-${{ matrix.os }}-${{ github.run_number }}
+          path: |
+            tropos_lite_client
+            mbedtls_server
+            mbedtls_client
+          if-no-files-found: error
